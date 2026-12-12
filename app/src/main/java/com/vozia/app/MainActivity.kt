@@ -3,6 +3,8 @@ package com.vozia.app
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
@@ -12,6 +14,8 @@ import android.media.MediaRecorder
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
@@ -39,6 +43,7 @@ import android.widget.TextView
 import java.io.File
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
+import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -97,6 +102,22 @@ class MainActivity : Activity() {
     private var inicioGrabacion = 0L
     private var reproductor: MediaPlayer? = null
     private var resultado: File? = null
+
+    // Enlace automático con Colab
+    private lateinit var lblCodigo: TextView
+    private val hiloEnlace = Executors.newSingleThreadExecutor()
+    private val manejador = Handler(Looper.getMainLooper())
+    private var esperaHasta = 0L
+    private var conectado = false
+    private val codigoEnlace: String by lazy {
+        prefs.getString("codigo", null) ?: run {
+            val letras = "abcdefghijkmnpqrstuvwxyz23456789"
+            val azar = SecureRandom()
+            val nuevo = "vozia-" + (1..16).map { letras[azar.nextInt(letras.length)] }.joinToString("")
+            prefs.edit().putString("codigo", nuevo).apply()
+            nuevo
+        }
+    }
 
     // ---------------------------------------------------------------- Interfaz
 
@@ -210,13 +231,28 @@ class MainActivity : Activity() {
 
         // --- Sección clonación
         seccionClon = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        seccionClon.addView(nota("Paso 1: abre el servidor en Colab, activa la GPU T4 y pulsa \"Ejecutar todas\".\nPaso 2: copia la URL y la clave que salen al final y pégalas aquí."))
+        seccionClon.addView(titulo("Conexión automática"))
+        seccionClon.addView(nota("Solo la primera vez: copia tu código y guárdalo en Colab como secreto (en Colab: ícono 🔑 Secretos → Agregar → Nombre: VOZIA_CODIGO, Valor: tu código → activa \"Acceso al notebook\")."))
+        lblCodigo = TextView(this).apply {
+            text = codigoEnlace; textSize = 16f; setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+            setTextIsSelectable(true); setPadding(0, dp(4), 0, dp(4))
+        }
+        seccionClon.addView(lblCodigo)
+        seccionClon.addView(boton("📋 Copiar mi código") {
+            val portapapeles = getSystemService(CLIPBOARD_SERVICE) as ClipboardManager
+            portapapeles.setPrimaryClip(ClipData.newPlainText("VOZIA_CODIGO", codigoEnlace))
+            estado("Código copiado. Pégalo en Colab como secreto VOZIA_CODIGO.")
+        })
+        seccionClon.addView(nota("Cada vez: abre Colab, activa la GPU T4 y pulsa \"Ejecutar todas\". Vuelve a la app: se conectará sola."))
         seccionClon.addView(boton("🚀 Abrir servidor en Google Colab") {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
                     "https://colab.research.google.com/github/colombiahack/VozIa/blob/main/servidor/VozIA_Colab.ipynb")))
+                esperarServidor()
             } catch (e: Exception) { estado("No hay navegador para abrir Colab") }
         })
+        seccionClon.addView(boton("🔄 Conectar ahora") { buscarServidor(silencioso = false) })
+        seccionClon.addView(nota("Conexión manual (se llena sola si usas el código):"))
         txtUrl = EditText(this).apply {
             hint = "https://xxxx.trycloudflare.com"; setSingleLine()
             inputType = InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT
@@ -266,7 +302,10 @@ class MainActivity : Activity() {
         (progreso.layoutParams as LinearLayout.LayoutParams).apply { width = WRAP_CONTENT; weight = 0f }
         (lblEstado.layoutParams as LinearLayout.LayoutParams).apply { width = 0; weight = 1f }
 
-        grupo.setOnCheckedChangeListener { _, _ -> mostrarSeccion() }
+        grupo.setOnCheckedChangeListener { _, _ ->
+            mostrarSeccion()
+            if (rbClon.isChecked && !conectado) buscarServidor(silencioso = true)
+        }
         if (prefs.getBoolean("modoClon", false)) rbClon.isChecked = true else rbLocal.isChecked = true
         IDIOMAS.indexOfFirst { it.first == prefs.getString("idioma", "es") }.takeIf { it >= 0 }?.let { spIdioma.setSelection(it) }
         spFormato.setSelection(prefs.getInt("formato", 0))
@@ -345,9 +384,12 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         tts?.let { llenarMotores(it) } // por si instaló un motor nuevo
+        if (rbClon.isChecked && !conectado) buscarServidor(silencioso = true)
     }
 
     override fun onDestroy() {
+        manejador.removeCallbacksAndMessages(null)
+        hiloEnlace.shutdownNow()
         tts?.shutdown()
         reproductor?.release()
         grabadora?.release()
@@ -542,6 +584,50 @@ class MainActivity : Activity() {
                 fallo(e)
             }
         }
+    }
+
+    /** Busca la URL y la clave que publicó Colab con nuestro código y las prueba. */
+    private fun buscarServidor(silencioso: Boolean) {
+        if (!silencioso) ocupar(true, "Buscando tu servidor de Colab…")
+        hiloEnlace.execute {
+            try {
+                val s = ClonCliente.buscarServidor(codigoEnlace)
+                if (s == null) {
+                    if (!silencioso) runOnUiThread {
+                        ocupar(false, "Aún no aparece tu servidor. Ejecuta Colab (con el secreto VOZIA_CODIGO) y espera a que diga LISTO.")
+                    }
+                    return@execute
+                }
+                val r = ClonCliente.estado(s.url)
+                runOnUiThread {
+                    txtUrl.setText(s.url)
+                    txtClave.setText(s.clave)
+                    conectado = true
+                    esperaHasta = 0L
+                    guardarPreferencias()
+                    ocupar(false, r)
+                }
+            } catch (e: Exception) {
+                if (!silencioso) runOnUiThread {
+                    ocupar(false, "El último servidor ya no responde. Abre Colab y pulsa \"Ejecutar todas\".")
+                }
+            }
+        }
+    }
+
+    /** Tras abrir Colab, revisa cada 15 s durante 15 min si el servidor ya está listo. */
+    private fun esperarServidor() {
+        conectado = false
+        esperaHasta = System.currentTimeMillis() + 15 * 60_000
+        manejador.removeCallbacksAndMessages(null)
+        val revisar = object : Runnable {
+            override fun run() {
+                if (conectado || System.currentTimeMillis() > esperaHasta) return
+                buscarServidor(silencioso = true)
+                manejador.postDelayed(this, 15_000)
+            }
+        }
+        manejador.postDelayed(revisar, 15_000)
     }
 
     private fun elegirMuestra() {

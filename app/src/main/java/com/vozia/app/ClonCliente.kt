@@ -80,6 +80,35 @@ object ClonCliente {
         }
     }
 
+    class Servidor(val url: String, val clave: String)
+
+    /**
+     * Lee el último mensaje que el notebook de Colab publicó en ntfy.sh con nuestro código.
+     * Devuelve null si no hay ninguno en las últimas 12 horas.
+     */
+    fun buscarServidor(codigo: String, base: String = "https://ntfy.sh"): Servidor? {
+        val c = URL("$base/$codigo/json?poll=1&since=12h").openConnection() as HttpURLConnection
+        c.connectTimeout = 15_000
+        c.readTimeout = 20_000
+        try {
+            if (c.responseCode != 200) throw Exception("No se pudo consultar la conexión automática (${c.responseCode})")
+            var ultimo: Servidor? = null
+            c.inputStream.bufferedReader().useLines { lineas ->
+                lineas.forEach { linea ->
+                    if (linea.isBlank()) return@forEach
+                    val evento = try { JSONObject(linea) } catch (e: Exception) { return@forEach }
+                    if (evento.optString("event") != "message") return@forEach
+                    val datos = try { JSONObject(evento.optString("message")) } catch (e: Exception) { return@forEach }
+                    val url = datos.optString("url")
+                    if (url.startsWith("http")) ultimo = Servidor(url, datos.optString("clave"))
+                }
+            }
+            return ultimo
+        } finally {
+            c.disconnect()
+        }
+    }
+
     private fun leer(c: HttpURLConnection, codigo: Int): String {
         val s = (if (codigo >= 400) c.errorStream else c.inputStream) ?: return ""
         return s.bufferedReader().use { it.readText() }

@@ -32,7 +32,8 @@ Instala **SherpaTTS** desde F-Droid (botón *➕ Conseguir más voces* en la app
 1. Abre `servidor/VozIA_Colab.ipynb` en [Google Colab](https://colab.research.google.com) (*Archivo → Subir notebook*).
 2. *Entorno de ejecución → Cambiar tipo de entorno → **GPU T4***.
 3. *Entorno de ejecución → **Ejecutar todas***. La primera vez tarda 3–5 min.
-4. Copia la **URL** (`https://….trycloudflare.com`) y la **clave** que aparecen al final y pégalas en la app.
+4. **Conexión automática (recomendado, se configura una sola vez):** en la app toca *📋 Copiar mi código*. En Colab abre el ícono 🔑 **Secretos** (barra izquierda) → *Agregar secreto nuevo* → Nombre `VOZIA_CODIGO`, Valor: tu código → activa *Acceso al notebook*. Desde entonces, al ejecutar Colab la app recibe sola la URL y la clave (vía ntfy.sh).
+   Sin código: copia la **URL** (`https://….trycloudflare.com`) y la **clave** que aparecen al final y pégalas en la app.
 5. En la app: *Probar conexión* → elige o graba una muestra → escribe el texto → *Generar voz*.
 
 Consejos para una buena clonación: 10–30 segundos, una sola persona, sin música ni ruido, hablando natural.
