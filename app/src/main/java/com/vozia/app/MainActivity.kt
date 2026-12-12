@@ -71,6 +71,7 @@ class MainActivity : Activity() {
     private lateinit var seccionClon: LinearLayout
     private lateinit var spMotor: Spinner
     private lateinit var spVoz: Spinner
+    private lateinit var spGenero: Spinner
     private lateinit var chkSoloEs: CheckBox
     private lateinit var skVelocidad: SeekBar
     private lateinit var skTono: SeekBar
@@ -186,9 +187,23 @@ class MainActivity : Activity() {
             setOnCheckedChangeListener { _, _ -> cargarVoces() }
         }
         seccionLocal.addView(chkSoloEs)
-        seccionLocal.addView(nota("Voz"))
+        seccionLocal.addView(nota("Mostrar voces"))
+        spGenero = lista(listOf("Todas", "♀ Solo femeninas", "♂ Solo masculinas"))
+        spGenero.setSelection(prefs.getInt("filtroGenero", 0))
+        spGenero.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) { cargarVoces() }
+            override fun onNothingSelected(p: AdapterView<*>?) {}
+        }
+        seccionLocal.addView(spGenero)
+        seccionLocal.addView(nota("Voz  (♀ femenina · ♂ masculina · ❔ sin identificar)"))
         spVoz = Spinner(this)
         seccionLocal.addView(spVoz)
+        seccionLocal.addView(fila(
+            boton("🔊 Probar") { probarVoz() },
+            boton("♀ Es mujer") { marcarGenero("F") },
+            boton("♂ Es hombre") { marcarGenero("M") }
+        ))
+        seccionLocal.addView(nota("¿Sale ❔? Pulsa Probar, escúchala y márcala. La app lo recordará."))
         skTono = deslizador("Tono", seccionLocal)
         seccionLocal.addView(boton("➕ Conseguir más voces") { masVoces() })
         contenido.addView(seccionLocal)
@@ -305,6 +320,7 @@ class MainActivity : Activity() {
             .putString("texto", txtTexto.text.toString())
             .putBoolean("modoClon", rbClon.isChecked)
             .putBoolean("soloEs", chkSoloEs.isChecked)
+            .putInt("filtroGenero", spGenero.selectedItemPosition)
             .putString("motor", motorActual)
             .putString("voz", voces.getOrNull(spVoz.selectedItemPosition)?.name)
             .putString("url", txtUrl.text.toString().trim())
@@ -386,16 +402,54 @@ class MainActivity : Activity() {
         voces = todas
             .filter { !chkSoloEs.isChecked || it.locale.language == "es" }
             .filter { it.features?.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED) != true }
+            .filter {
+                when (spGenero.selectedItemPosition) {
+                    1 -> genero(it) == "F"
+                    2 -> genero(it) == "M"
+                    else -> true
+                }
+            }
             .sortedWith(compareBy<Voice>({ it.isNetworkConnectionRequired }, { it.locale.toString() }, { it.name }))
         val nombres = if (voces.isEmpty()) listOf("(voz predeterminada del motor)") else voces.map { v ->
-            v.locale.getDisplayName(Locale.forLanguageTag("es")) + " · " + v.name +
-                (if (v.isNetworkConnectionRequired) " (requiere internet)" else "")
+            val simbolo = when (genero(v)) { "F" -> "♀ Mujer"; "M" -> "♂ Hombre"; else -> "❔" }
+            simbolo + " · " + v.locale.getDisplayName(Locale.forLanguageTag("es")) + " · " + v.name +
+                (if (v.isNetworkConnectionRequired) " (internet)" else "")
         }
         spVoz.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, nombres)
         voces.indexOfFirst { it.name == guardada }.takeIf { it >= 0 }?.let { spVoz.setSelection(it) }
-        if (voces.isEmpty() && chkSoloEs.isChecked) {
+        if (voces.isEmpty() && spGenero.selectedItemPosition != 0) {
+            estado("No hay voces marcadas con ese género. Elige \"Todas\", prueba las voces y márcalas.")
+        } else if (voces.isEmpty() && chkSoloEs.isChecked) {
             estado("Este motor no tiene voces en español. Desmarca el filtro o consigue más voces.")
         }
+    }
+
+    /** "F", "M" o null. Primero lo que marcó el usuario; si no, lo deduce del nombre. */
+    private fun genero(v: Voice): String? {
+        prefs.getString("genero_" + v.name, null)?.let { return it }
+        val n = v.name.lowercase(Locale.ROOT)
+        return when {
+            Regex("smtf\\d|female|femenin|mujer|woman").containsMatchIn(n) -> "F"
+            Regex("smtm\\d|(^|[^e])male|mascul|hombre").containsMatchIn(n) -> "M"
+            else -> null
+        }
+    }
+
+    private fun marcarGenero(g: String) {
+        val v = voces.getOrNull(spVoz.selectedItemPosition)
+            ?: return estado("Primero elige una voz de la lista")
+        prefs.edit().putString("genero_" + v.name, g).apply()
+        cargarVoces()
+        estado("Voz marcada como " + (if (g == "F") "♀ mujer" else "♂ hombre"))
+    }
+
+    private fun probarVoz() {
+        val t = tts ?: return estado("El motor de voz aún no está listo")
+        detenerReproduccion()
+        voces.getOrNull(spVoz.selectedItemPosition)?.let { t.voice = it }
+        t.setSpeechRate(valor(skVelocidad))
+        t.setPitch(valor(skTono))
+        t.speak("Hola, así suena esta voz. ¿Te gusta cómo hablo?", TextToSpeech.QUEUE_FLUSH, null, "prueba")
     }
 
     private fun masVoces() {
