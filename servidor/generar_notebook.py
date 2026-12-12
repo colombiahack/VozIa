@@ -23,6 +23,10 @@ celdas = [
        "La URL cambia cada vez que reinicias. Colab gratis se apaga tras un rato sin uso.\n\n"
        "⚠️ Clona solo voces propias o de personas que te dieron permiso. "
        "XTTS-v2 usa la licencia Coqui Public Model License (uso no comercial)."),
+    md("### 🔗 Tu código de la app\n"
+       "Pega aquí el código que copiaste en VozIA (botón *📋 Copiar mi código*). "
+       "Si ya lo guardaste como secreto `VOZIA_CODIGO` (ícono 🔑), déjalo vacío."),
+    code('CODIGO_APP = ""  # @param {type:"string"}'),
     code("!pip install -q coqui-tts fastapi uvicorn python-multipart"),
     code("%%writefile app.py\n" + app_py),
     code(
@@ -59,12 +63,13 @@ celdas = [
         "    time.sleep(2)\n"
         "\n"
         "# Conexión automática con la app (secreto VOZIA_CODIGO de Colab)\n"
-        "codigo = None\n"
-        "try:\n"
-        "    from google.colab import userdata\n"
-        "    codigo = (userdata.get('VOZIA_CODIGO') or '').strip()\n"
-        "except Exception as e:\n"
-        "    print('ℹ️ Sin secreto VOZIA_CODIGO (o sin acceso al notebook): conexión manual.')\n"
+        "codigo = (globals().get('CODIGO_APP') or '').strip()\n"
+        "if not codigo:\n"
+        "    try:\n"
+        "        from google.colab import userdata\n"
+        "        codigo = (userdata.get('VOZIA_CODIGO') or '').strip()\n"
+        "    except Exception as e:\n"
+        "        print('ℹ️ Sin código de la app: usa la URL y la clave de abajo.')\n"
         "if codigo and url:\n"
         "    try:\n"
         "        aviso = json.dumps({'url': url, 'clave': CLAVE}).encode()\n"
