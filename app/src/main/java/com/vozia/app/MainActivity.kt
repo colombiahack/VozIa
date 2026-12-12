@@ -262,7 +262,7 @@ class MainActivity : Activity() {
             val relleno = barra.paddingBottom
             raiz.setOnApplyWindowInsetsListener { _, insets ->
                 val abajo = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()).bottom
-                barra.setPadding(barra.paddingLeft, barra.paddingTop, barra.paddingRight, relleno + abajo)
+                barra.setPadding(barra.paddingLeft, barra.paddingTop, barra.paddingRight, relleno + abajo + dp(8))
                 insets
             }
         }
