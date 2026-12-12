@@ -15,7 +15,7 @@
         android:allowBackup="true"
         android:icon="@android:drawable/ic_btn_speak_now"
         android:label="VozIA"
-        android:theme="@android:style/Theme.Material.Light.DarkActionBar"
+        android:theme="@android:style/Theme.Material.Light.NoActionBar"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".MainActivity"

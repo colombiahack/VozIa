@@ -251,18 +251,36 @@ class MainActivity : Activity() {
         spFormato.setSelection(prefs.getInt("formato", 0))
         mostrarSeccion()
 
+        // Encabezado propio (reemplaza la barra del sistema)
+        val encabezado = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#1F1F24"))
+            setPadding(dp(16), dp(14), dp(16), dp(14))
+            addView(TextView(this@MainActivity).apply {
+                text = "🎙️ VozIA"; textSize = 22f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "Generador de voz"; textSize = 13f; setTextColor(Color.parseColor("#B8B8C0"))
+            })
+        }
+
         val raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(encabezado, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
             addView(desplazable, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(barra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
-        // Android 15+ dibuja la app detrás de la barra de navegación y del teclado:
-        // dejamos espacio abajo para que no tapen los botones.
-        if (Build.VERSION.SDK_INT >= 30) {
-            val relleno = barra.paddingBottom
+        // Android 15+ dibuja la app detrás de la barra de estado, la de navegación y el teclado:
+        // dejamos espacio arriba y abajo para que nada quede tapado.
+        if (Build.VERSION.SDK_INT >= 35) {
+            val rellenoArriba = encabezado.paddingTop
+            val rellenoAbajo = barra.paddingBottom
             raiz.setOnApplyWindowInsetsListener { _, insets ->
-                val abajo = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()).bottom
-                barra.setPadding(barra.paddingLeft, barra.paddingTop, barra.paddingRight, relleno + abajo + dp(8))
+                val barras = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
+                val teclado = insets.getInsets(WindowInsets.Type.ime())
+                encabezado.setPadding(encabezado.paddingLeft, rellenoArriba + barras.top, encabezado.paddingRight, encabezado.paddingBottom)
+                barra.setPadding(barra.paddingLeft, barra.paddingTop, barra.paddingRight,
+                    rellenoAbajo + maxOf(barras.bottom, teclado.bottom) + dp(8))
                 insets
             }
         }
