@@ -210,7 +210,13 @@ class MainActivity : Activity() {
 
         // --- Sección clonación
         seccionClon = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        seccionClon.addView(nota("Abre el notebook VozIA_Colab en Google Colab, ejecútalo y pega aquí la URL y la clave que te muestra."))
+        seccionClon.addView(nota("Paso 1: abre el servidor en Colab, activa la GPU T4 y pulsa \"Ejecutar todas\".\nPaso 2: copia la URL y la clave que salen al final y pégalas aquí."))
+        seccionClon.addView(boton("🚀 Abrir servidor en Google Colab") {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(
+                    "https://colab.research.google.com/github/colombiahack/VozIa/blob/main/servidor/VozIA_Colab.ipynb")))
+            } catch (e: Exception) { estado("No hay navegador para abrir Colab") }
+        })
         txtUrl = EditText(this).apply {
             hint = "https://xxxx.trycloudflare.com"; setSingleLine()
             inputType = InputType.TYPE_TEXT_VARIATION_URI or InputType.TYPE_CLASS_TEXT
