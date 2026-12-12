@@ -20,6 +20,7 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.AdapterView
@@ -250,11 +251,22 @@ class MainActivity : Activity() {
         spFormato.setSelection(prefs.getInt("formato", 0))
         mostrarSeccion()
 
-        return LinearLayout(this).apply {
+        val raiz = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             addView(desplazable, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             addView(barra, LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT))
         }
+        // Android 15+ dibuja la app detrás de la barra de navegación y del teclado:
+        // dejamos espacio abajo para que no tapen los botones.
+        if (Build.VERSION.SDK_INT >= 30) {
+            val relleno = barra.paddingBottom
+            raiz.setOnApplyWindowInsetsListener { _, insets ->
+                val abajo = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime()).bottom
+                barra.setPadding(barra.paddingLeft, barra.paddingTop, barra.paddingRight, relleno + abajo)
+                insets
+            }
+        }
+        return raiz
     }
 
     private fun mostrarSeccion() {
